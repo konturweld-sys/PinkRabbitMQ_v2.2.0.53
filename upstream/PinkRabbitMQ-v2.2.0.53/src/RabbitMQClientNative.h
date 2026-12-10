@@ -49,6 +49,7 @@ public:
 		eMethGetRoutingKey,
 		eMethGetHeaders,
 		eMethSleepNative,
+		eMethBasicPublishConfirmed,
 		eMethLast      // Always last
 	};
 

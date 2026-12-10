@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Connection.h"
+#include <amqpcpp/reliable.h>
 #include <addin/biterp/Component.hpp>
 #include <map>
 #include <vector>
@@ -26,6 +27,8 @@ public:
 	RabbitMQClient() : Biterp::Component("RabbitMQClient"), priority(0), consumeChannel(nullptr) {};
 
 	virtual ~RabbitMQClient() {
+		std::lock_guard<std::mutex> publishLock(_publishMutex);
+		resetPublisherState();
 		clear();
 		connection.reset(nullptr);
 	};
@@ -35,6 +38,9 @@ public:
 	}
 	inline bool basicPublish(tVariant* paParams, const long lSizeArray) {
 		return wrapCall(this, &RabbitMQClient::basicPublishImpl, paParams, lSizeArray);
+	}
+	inline bool basicPublishConfirmed(tVariant* pvarRetValue, tVariant* paParams, const long lSizeArray) {
+		return wrapCall(this, &RabbitMQClient::basicPublishConfirmedImpl, paParams, lSizeArray, pvarRetValue);
 	}
 	inline bool basicCancel(tVariant* paParams, const long lSizeArray) {
 		return wrapCall(this, &RabbitMQClient::basicCancelImpl, paParams, lSizeArray);
@@ -107,6 +113,8 @@ private:
 	void unbindQueueImpl(Biterp::CallContext& ctx);
 
 	void basicPublishImpl(Biterp::CallContext& ctx);
+	void basicPublishConfirmedImpl(Biterp::CallContext& ctx);
+	void resetPublisherState();
 
 	void basicConsumeImpl(Biterp::CallContext& ctx);
 	void basicConsumeMessageImpl(Biterp::CallContext& ctx);
@@ -141,8 +149,25 @@ private:
 	};
 
 private:
+	struct PublishState {
+		std::string messageId;
+		std::string status;
+		std::string error;
+		bool returned = false;
+		bool lost = false;
+		bool terminal = false;
+		int16_t returnCode = 0;
+		std::string returnText;
+	};
+
 	std::map<int, std::string> msgProps;
 	std::unique_ptr<Connection> connection;
+	std::unique_ptr<AMQP::Reliable<>> publisherChannel;
+	bool publisherConfirmReady = false;
+	bool publisherChannelUncertain = false;
+	std::mutex _publishMutex;
+	std::mutex _publishStateMutex;
+	std::shared_ptr<PublishState> activePublishState;
 	int priority;
 	MessageObject lastMessage;
 	std::string consumerError;

@@ -1,6 +1,8 @@
 #include "RabbitMQClient.h"
 #include "Utils.h"
 #include <mutex>
+#include <atomic>
+#include <chrono>
 #include <nlohmann/json.hpp>
 #if defined(__linux__)
 #include <sys/types.h>
@@ -40,6 +42,9 @@ void RabbitMQClient::connectImpl(Biterp::CallContext& ctx) {
 
 	AMQP::Address address(host, port, AMQP::Login(user, pwd), vhost, ssl);
 
+	std::lock_guard<std::mutex> publishLock(_publishMutex);
+	resetPublisherState();
+	connection.reset(nullptr);
 	clear();
 	connection.reset(new Connection(address, timeout));
 	try {
@@ -257,6 +262,200 @@ void RabbitMQClient::basicPublishImpl(Biterp::CallContext& ctx) {
 }
 
 
+void RabbitMQClient::basicPublishConfirmedImpl(Biterp::CallContext& ctx) {
+	std::string exchange = ctx.stringParamUtf8();
+	std::string routingKey = ctx.stringParamUtf8();
+	std::string message = ctx.stringParamUtf8();
+	ctx.skipParam();
+	bool persistent = ctx.boolParam();
+	std::string propsJson = ctx.stringParamUtf8();
+	bool mandatory = ctx.boolParam();
+
+	std::lock_guard<std::mutex> publishLock(_publishMutex);
+	checkConnection();
+
+	if (publisherChannelUncertain) {
+		throw Biterp::Error("Publisher confirmation state is uncertain. Reconnect before publishing another message.");
+	}
+
+	static std::atomic<uint64_t> publishSequence{ 0 };
+	std::string publishMessageId = msgProps[MESSAGE_ID];
+	if (publishMessageId.empty()) {
+		const auto timestamp = std::chrono::high_resolution_clock::now().time_since_epoch().count();
+		publishMessageId = "pink-" + std::to_string(timestamp) + "-" + std::to_string(++publishSequence);
+	}
+
+	AMQP::Envelope envelope(message.data(), message.size());
+	if (!msgProps[CORRELATION_ID].empty()) envelope.setCorrelationID(msgProps[CORRELATION_ID]);
+	if (!msgProps[TYPE_NAME].empty()) envelope.setTypeName(msgProps[TYPE_NAME]);
+	if (!msgProps[APP_ID].empty()) envelope.setAppID(msgProps[APP_ID]);
+	if (!msgProps[CONTENT_ENCODING].empty()) envelope.setContentEncoding(msgProps[CONTENT_ENCODING]);
+	if (!msgProps[CONTENT_TYPE].empty()) envelope.setContentType(msgProps[CONTENT_TYPE]);
+	if (!msgProps[USER_ID].empty()) envelope.setUserID(msgProps[USER_ID]);
+	if (!msgProps[CLUSTER_ID].empty()) envelope.setClusterID(msgProps[CLUSTER_ID]);
+	if (!msgProps[EXPIRATION].empty()) envelope.setExpiration(msgProps[EXPIRATION]);
+	if (!msgProps[REPLY_TO].empty()) envelope.setReplyTo(msgProps[REPLY_TO]);
+	if (priority != 0) envelope.setPriority(priority);
+	if (persistent) envelope.setDeliveryMode(2);
+	envelope.setHeaders(headersFromJson(propsJson));
+	envelope.setMessageID(publishMessageId);
+
+	auto makeResult = [&](const PublishState& state) {
+		json result;
+		result["status"] = state.status;
+		result["messageId"] = state.messageId;
+		result["mandatory"] = mandatory;
+
+		if (state.status == "confirmed" || state.status == "returned") {
+			result["publisherConfirmed"] = true;
+		}
+		else if (state.status == "nack") {
+			result["publisherConfirmed"] = false;
+		}
+		else {
+			result["publisherConfirmed"] = nullptr;
+		}
+
+		if (state.status == "returned") {
+			result["routed"] = false;
+		}
+		else if (state.status == "confirmed" && mandatory) {
+			result["routed"] = true;
+		}
+		else {
+			result["routed"] = nullptr;
+		}
+
+		result["outcomeCertain"] = state.status == "confirmed"
+			|| state.status == "returned"
+			|| state.status == "nack";
+		result["returnCode"] = state.status == "returned" ? json(state.returnCode) : json(nullptr);
+		result["returnText"] = state.returnText;
+		if (!state.error.empty()) result["error"] = state.error;
+		return result.dump();
+	};
+
+	AMQP::Channel* channel = connection->channel();
+	if (!publisherChannel) {
+		publisherChannel.reset(new AMQP::Reliable<>(*channel));
+		channel->recall().onReturned([this](const AMQP::Message& returnedMessage, int16_t code, const std::string& description) {
+			std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+			if (!activePublishState || activePublishState->terminal) return;
+			if (returnedMessage.messageID() != activePublishState->messageId) return;
+			activePublishState->returned = true;
+			activePublishState->returnCode = code;
+			activePublishState->returnText = description;
+		});
+	}
+
+	if (!publisherConfirmReady) {
+		auto confirmState = std::make_shared<PublishState>();
+		confirmState->messageId = publishMessageId;
+		confirmState->status = "confirm_select_pending";
+
+		auto finishConfirm = [this, confirmState](const std::string& status, const std::string& error) {
+			std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+			if (confirmState->terminal) return;
+			confirmState->status = status;
+			confirmState->error = error;
+			confirmState->terminal = true;
+			if (connection) connection->loopbreak();
+		};
+
+		channel->confirmSelect()
+			.onSuccess([finishConfirm]() {
+				finishConfirm("ready", "");
+			})
+			.onError([finishConfirm](const char* error) {
+				finishConfirm("confirm_select_error", error ? error : "Publisher confirm-select failed");
+			});
+
+		try {
+			connection->loop();
+		}
+		catch (const std::exception& error) {
+			confirmState->status = "timeout";
+			confirmState->error = error.what();
+			confirmState->terminal = true;
+			publisherChannelUncertain = true;
+			ctx.setStringResult(u16Converter.from_bytes(makeResult(*confirmState)));
+			return;
+		}
+
+		if (confirmState->status != "ready") {
+			publisherChannelUncertain = true;
+			ctx.setStringResult(u16Converter.from_bytes(makeResult(*confirmState)));
+			return;
+		}
+		publisherConfirmReady = true;
+	}
+
+	auto state = std::make_shared<PublishState>();
+	state->messageId = publishMessageId;
+	state->status = "publish_pending";
+	{
+		std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+		activePublishState = state;
+	}
+
+	auto completePublish = [this, state](const std::string& status, const std::string& error) {
+		std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+		if (state->terminal) return;
+		state->status = status;
+		state->error = error;
+		state->terminal = true;
+		if (connection) connection->loopbreak();
+	};
+
+	publisherChannel->publish(exchange, routingKey, envelope, mandatory ? AMQP::mandatory : 0)
+		.onAck([this, state]() {
+			std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+			if (state->terminal) return;
+			state->status = state->returned ? "returned" : "confirmed";
+			state->terminal = true;
+			if (connection) connection->loopbreak();
+		})
+		.onNack([completePublish]() {
+			completePublish("nack", "");
+		})
+		.onLost([this, state]() {
+			std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+			if (!state->terminal) state->lost = true;
+		})
+		.onError([completePublish](const char* error) {
+			completePublish("lost", error ? error : "Publisher confirmation lost");
+		});
+
+	try {
+		connection->loop();
+	}
+	catch (const std::exception& error) {
+		std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+		if (!state->terminal) {
+			state->status = std::string(error.what()) == "AMQP server timeout error" ? "timeout" : "error";
+			state->error = error.what();
+			state->terminal = true;
+		}
+	}
+
+	PublishState resultState;
+	{
+		std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+		if (activePublishState == state) activePublishState.reset();
+		resultState = *state;
+	}
+
+	if (resultState.status == "lost"
+		|| resultState.status == "timeout"
+		|| resultState.status == "error"
+		|| resultState.status.empty()) {
+		publisherChannelUncertain = true;
+	}
+
+	ctx.setStringResult(u16Converter.from_bytes(makeResult(resultState)));
+}
+
+
 void RabbitMQClient::basicConsumeImpl(Biterp::CallContext& ctx) {
 	checkConnection();
 	std::string queue = ctx.stringParamUtf8();
@@ -368,6 +567,27 @@ void RabbitMQClient::basicConsumeMessageImpl(Biterp::CallContext& ctx) {
 	ctx.setIntResult(lastMessage.messageTag, outMessageTag);
 	ctx.setBoolResult(true);
 }
+
+void RabbitMQClient::resetPublisherState() {
+	{
+		std::lock_guard<std::mutex> stateLock(_publishStateMutex);
+		if (activePublishState) activePublishState->terminal = true;
+		activePublishState.reset();
+	}
+
+	if (publisherChannelUncertain) {
+		// Stop the connection event thread before destroying a channel with an unresolved confirm.
+		connection.reset(nullptr);
+		publisherChannel.reset(nullptr);
+	}
+	else {
+		publisherChannel.reset(nullptr);
+	}
+
+	publisherConfirmReady = false;
+	publisherChannelUncertain = false;
+}
+
 
 void RabbitMQClient::clear() {
 	std::lock_guard<std::mutex> lock(_mutex);

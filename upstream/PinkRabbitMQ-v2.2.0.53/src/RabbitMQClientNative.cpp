@@ -48,6 +48,7 @@ Biterp::Names RabbitMQClientNative::methods{{
 	{RabbitMQClientNative::eMethGetRoutingKey, {u"GetRoutingKey"}},
 	{RabbitMQClientNative::eMethGetHeaders, {u"GetHeaders"}},
 	{RabbitMQClientNative::eMethSleepNative, {u"SleepNative"}},
+	{RabbitMQClientNative::eMethBasicPublishConfirmed, {u"BasicPublishConfirmed"}},
 }};
 
 
@@ -216,6 +217,8 @@ long RabbitMQClientNative::GetNParams(const long lMethodNum) {
 	case eMethDeclareExchange:
 	case eMethBasicConsume:
 		return 6;
+	case eMethBasicPublishConfirmed:
+		return 7;
 	case eMethBasicConsumeMessage:
 	case eMethBindQueue:
 		return 4;
@@ -280,6 +283,19 @@ bool RabbitMQClientNative::GetParamDefValue(const long lMethodNum, const long lP
 			return true;
 		}
 		break;
+	case eMethBasicPublishConfirmed:
+		if (lParamNum == 5) {
+			TV_VT(pvarParamDefValue) = VTYPE_PWSTR;
+			TV_WSTR(pvarParamDefValue) = nullptr;
+			pvarParamDefValue->wstrLen = 0;
+			return true;
+		}
+		if (lParamNum == 6) {
+			TV_VT(pvarParamDefValue) = VTYPE_BOOL;
+			TV_BOOL(pvarParamDefValue) = true;
+			return true;
+		}
+		break;
 	case eMethBindQueue:
 		if (lParamNum == 3) {
 			TV_VT(pvarParamDefValue) = VTYPE_PWSTR;
@@ -303,6 +319,7 @@ bool RabbitMQClientNative::HasRetVal(const long lMethodNum) {
 	case eMethGetPriority:
 	case eMethGetRoutingKey:
 	case eMethGetHeaders:
+	case eMethBasicPublishConfirmed:
 		return true;
 	default:
 		return false;
@@ -386,6 +403,9 @@ bool RabbitMQClientNative::CallAsFunc(const long lMethodNum,
 		break;
 	case eMethGetHeaders:
 		ret = impl.getHeaders(pvarRetValue, paParams, lSizeArray);
+		break;
+	case eMethBasicPublishConfirmed:
+		ret = impl.basicPublishConfirmed(pvarRetValue, paParams, lSizeArray);
 		break;
 	default:
 		ret = false;
