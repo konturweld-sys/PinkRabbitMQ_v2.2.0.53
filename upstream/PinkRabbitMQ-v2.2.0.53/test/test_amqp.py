@@ -72,6 +72,29 @@ def test_publish_confirmed(com):
     assert com.call_proc("BasicPublish", QUEUE, QUEUE, "Legacy after confirmed", 0, False, None)
 
 
+def test_publish_confirmed_nack():
+    com = connect()
+    queue = "confirmed_nack_queue"
+    arguments = json.dumps({"x-max-length": 1, "x-overflow": "reject-publish"})
+    res, ret = com.call_func("DeclareQueue", queue, False, True, False, False, 0, arguments)
+    assert res
+    assert ret == queue
+
+    first_res, first_json = com.call_func("BasicPublishConfirmed", "", queue, "First message", 0, False, None, True)
+    assert first_res
+    first = json.loads(first_json)
+    assert first["status"] == "confirmed"
+
+    second_res, second_json = com.call_func("BasicPublishConfirmed", "", queue, "Second message must be rejected", 0, False, None, True)
+    assert second_res
+    second = json.loads(second_json)
+    assert second["status"] == "nack"
+    assert second["publisherConfirmed"] is False
+    assert second["outcomeCertain"] is True
+
+    assert com.call_proc("DeleteQueue", queue, False, False)
+
+
 def test_publish_confirmed_unroutable():
     com = connect()
     exchange = "confirmed_unroutable_exchange"
