@@ -32,7 +32,7 @@ def test_defparams():
     com.test_default_params("DeclareQueue", 5)
     com.test_default_params("DeclareExchange", 5)
     com.test_default_params("BasicPublish", 5)
-    com.test_default_params("BasicPublishConfirmed", 7)
+    com.test_default_params("BasicPublishConfirmed", 5)
     com.test_default_params("BindQueue", 3)
 
 def test_version():
