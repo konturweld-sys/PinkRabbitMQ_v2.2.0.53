@@ -46,3 +46,60 @@ jobs:
           path: upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll
           if-no-files-found: error
           retention-days: 14
+
+  integration-tests-linux:
+    name: RabbitMQ confirms / mandatory / return tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    services:
+      rabbitmq:
+        image: rabbitmq:4
+        env:
+          RABBITMQ_DEFAULT_USER: pinktest
+          RABBITMQ_DEFAULT_PASS: pinktest
+          RABBITMQ_DEFAULT_VHOST: /
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
+      - name: Checkout immutable upstream dependency baseline
+        uses: actions/checkout@v4
+        with:
+          repository: BITERP/PinkRabbitMQ
+          ref: prmq_53
+          path: upstream-prmq_53
+          persist-credentials: false
+
+      - name: Apply the modified shared C++ sources and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_root="upstream/PinkRabbitMQ-v2.2.0.53"
+          cp "$source_root/src/RabbitMQClient.cpp" upstream-prmq_53/src/RabbitMQClient.cpp
+          cp "$source_root/src/RabbitMQClient.h" upstream-prmq_53/src/RabbitMQClient.h
+          cp "$source_root/src/RabbitMQClientNative.cpp" upstream-prmq_53/src/RabbitMQClientNative.cpp
+          cp "$source_root/src/RabbitMQClientNative.h" upstream-prmq_53/src/RabbitMQClientNative.h
+          cp "$source_root/test/test_amqp.py" upstream-prmq_53/test/test_amqp.py
+
+      - name: Configure Linux integration-test build
+        run: cmake -S upstream-prmq_53/linux -B upstream-prmq_53/linux/build -DCMAKE_BUILD_TYPE=Release -DVERSION=22053 -DNAME_POSTFIX=
+
+      - name: Build component and native test harness
+        run: cmake --build upstream-prmq_53/linux/build --parallel 2
+
+      - name: Install pytest and configure RabbitMQ test credentials
+        shell: bash
+        run: |
+          python3 -m pip install pytest
+          printf '%s\n' '{"host":"rabbitmq","login":"pinktest","password":"pinktest","vhost":"/"}' > upstream-prmq_53/linux/build/test.conf
+
+      - name: Run RabbitMQ integration tests
+        run: ctest --test-dir upstream-prmq_53/linux/build --output-on-failure -V
