@@ -45,22 +45,23 @@ The script uses sparse Git checkout and refuses to continue unless the checked-o
 
 The modified component has been built successfully on Windows Server 2022 with MSVC v143, Release, x64, retaining the upstream component version string `2.2.0.53`.
 
-- Workflow: https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/runs/48493664175
+- Workflow: https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/runs/48494091539
 - Result: dependency restoration, compilation, linking and artifact upload all passed
 - Compiler errors: 0
 - Compiler warnings: 57 (predominantly upstream non-copyable exception warnings, plus existing narrowing/incomplete-type warnings)
-- Built DLL SHA-256: `E8574DB2432322FDBDFD6C1C303480F6C27879AFFD19545585B15AEA773284A2`
-- Build artifact: https://api.github.com/repos/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/artifacts/16375611884/zip
+- Built DLL SHA-256: `91AE0F919A75B6FE7D773401B45F62A931C97030376D3CDF7E7D15CFB0267F80`
+- Build artifact: https://api.github.com/repos/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/artifacts/16376855537/zip
 
 ## RabbitMQ integration verification
 
 The shared C++ publisher path and Native API were built and exercised against RabbitMQ **4.3.2**:
 
-- 30 tests passed; 2 TLS tests skipped because TLS test certificates/configuration were not supplied
+- 31 tests passed; 2 TLS tests skipped because TLS test certificates/configuration were not supplied
 - Publisher ACK for a routed message
 - Publisher NACK using a queue configured with `x-overflow=reject-publish`
 - Basic.Return for mandatory unroutable publication (`312 / NO_ROUTE`)
 - ACK with `mandatory=false` for an unroutable publication, with routing correctly reported as unknown
+- Confirmed publishing while a consumer is already active on the same read channel
 - Legacy transactional `BasicPublish` still works after a confirmed publication
 - Native API optional-parameter defaults and component version `2.2.0.53`
 
@@ -70,7 +71,7 @@ The Windows x64 adapter was compiled and linked. Runtime integration tests were 
 
 The new Native API method `BasicPublishConfirmed` exposes Publisher ACK/NACK, mandatory routing and Basic.Return. Its return contract and retry semantics are documented in [PUBLISHER_CONFIRMS.md](PUBLISHER_CONFIRMS.md).
 
-The original `BasicPublish` method remains available and unchanged. The confirmed path uses a separate channel from the legacy transactional publisher path.
+The original `BasicPublish` method remains available and unchanged. The confirmed path uses the read/consumer channel, separate from the legacy transactional publisher channel.
 ## Integrity/reference
 
 The source snapshot was fetched from the immutable upstream tag `prmq_53`, not from the moving `master` branch. This keeps the imported source aligned with the v2.2.0.53 release used as the baseline.

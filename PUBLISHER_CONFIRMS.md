@@ -96,5 +96,6 @@ GitHub Actions выполняет:
 - сборку Windows x64 Release с MSVC v143;
 - интеграционные тесты на RabbitMQ 4.3.2;
 - проверки ACK, Basic.Return / NO_ROUTE, NACK при reject-publish, а также совместимости старого BasicPublish после использования нового метода.
+- совместимости publisher confirms с уже активным BasicConsume на том же канале чтения.
 
 Результаты последнего прогона фиксируются в [GitHub Actions](https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions).
