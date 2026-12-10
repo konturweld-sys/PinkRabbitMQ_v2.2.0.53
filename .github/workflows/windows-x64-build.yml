@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           python3 -m pip install pytest
-          printf '%s\n' '{"host":"rabbitmq","login":"pinktest","password":"pinktest","vhost":"/"}' > upstream-prmq_53/linux/build/test.conf
+          printf '%s\n' '{"host":"127.0.0.1","login":"pinktest","password":"pinktest","vhost":"/"}' > upstream-prmq_53/linux/build/test.conf
 
       - name: Run RabbitMQ integration tests
         run: ctest --test-dir upstream-prmq_53/linux/build --output-on-failure -V
