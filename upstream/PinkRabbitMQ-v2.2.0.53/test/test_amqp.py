@@ -58,6 +58,50 @@ def test_publish(com):
     res = com.call_proc("BasicPublish", QUEUE, QUEUE, "Test Message", 0, False, None)
     assert res
 
+def test_publish_confirmed(com):
+    res, ret = com.call_func("BasicPublishConfirmed", QUEUE, QUEUE, "Confirmed Message", 0, False, None, True)
+    assert res
+    result = json.loads(ret)
+    assert result["status"] == "confirmed"
+    assert result["publisherConfirmed"] is True
+    assert result["routed"] is True
+    assert result["mandatory"] is True
+    assert result["outcomeCertain"] is True
+
+    # The legacy transactional publisher must remain usable on its separate channel.
+    assert com.call_proc("BasicPublish", QUEUE, QUEUE, "Legacy after confirmed", 0, False, None)
+
+
+def test_publish_confirmed_unroutable():
+    com = connect()
+    exchange = "confirmed_unroutable_exchange"
+    assert com.call_proc("DeclareExchange", exchange, "topic", False, True, False, None)
+
+    res, ret = com.call_func("BasicPublishConfirmed", exchange, "no.route", "Must be returned", 0, False, None, True)
+    assert res
+    result = json.loads(ret)
+    assert result["status"] == "returned"
+    assert result["publisherConfirmed"] is True
+    assert result["routed"] is False
+    assert result["returnCode"] == 312
+    assert result["returnText"] == "NO_ROUTE"
+    assert result["outcomeCertain"] is True
+
+
+def test_publish_confirmed_unroutable_nonmandatory():
+    com = connect()
+    exchange = "confirmed_unroutable_nonmandatory_exchange"
+    assert com.call_proc("DeclareExchange", exchange, "topic", False, True, False, None)
+
+    res, ret = com.call_func("BasicPublishConfirmed", exchange, "no.route", "Unroutable but acknowledged", 0, False, None, False)
+    assert res
+    result = json.loads(ret)
+    assert result["status"] == "confirmed"
+    assert result["publisherConfirmed"] is True
+    assert result["routed"] is None
+    assert result["mandatory"] is False
+
+
 def test_consume(com):
     bind_queue(com, QUEUE)
     ctag = consume(com, QUEUE)
