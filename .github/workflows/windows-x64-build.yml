@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           $project = "upstream/PinkRabbitMQ-v2.2.0.53/windows/WindowsAddin/WindowsAddin.vcxproj"
-          msbuild $project /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:VersionDef=22053 '/p:CompName='
+          msbuild $project /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:VersionDef=2.2.0.53 '/p:CompName='
           if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE" }
 
           $dll = "upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll"
@@ -90,7 +90,7 @@ jobs:
           cp "$source_root/test/test_amqp.py" upstream-prmq_53/test/test_amqp.py
 
       - name: Configure Linux integration-test build
-        run: cmake -S upstream-prmq_53/linux -B upstream-prmq_53/linux/build -DCMAKE_BUILD_TYPE=Release -DVERSION=22053 -DNAME_POSTFIX=
+        run: cmake -S upstream-prmq_53/linux -B upstream-prmq_53/linux/build -DCMAKE_BUILD_TYPE=Release -DVERSION=2.2.0.53 -DNAME_POSTFIX=
 
       - name: Build component and native test harness
         run: cmake --build upstream-prmq_53/linux/build --parallel 2
