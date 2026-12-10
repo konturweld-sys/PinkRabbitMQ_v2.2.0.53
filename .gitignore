@@ -1,0 +1,4 @@
+# Restored from the immutable upstream prmq_53 tag by scripts/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1
+/upstream/PinkRabbitMQ-v2.2.0.53/src/windows/Poco/
+/upstream/PinkRabbitMQ-v2.2.0.53/src/windows/openssl/
+/upstream/PinkRabbitMQ-v2.2.0.53/lib/win_x64/

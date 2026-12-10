@@ -1,0 +1,48 @@
+name: PinkRabbitMQ Windows x64 build
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'upstream/PinkRabbitMQ-v2.2.0.53/**'
+      - 'scripts/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1'
+      - '.github/workflows/windows-x64-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-x64:
+    name: MSVC v143 / Release / x64
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore exact prmq_53 dependencies
+        shell: pwsh
+        run: ./scripts/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1
+
+      - name: Build PinkRabbitMQ x64 Release
+        shell: pwsh
+        run: |
+          $project = "upstream/PinkRabbitMQ-v2.2.0.53/windows/WindowsAddin/WindowsAddin.vcxproj"
+          msbuild $project /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:VersionDef=22053 '/p:CompName='
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE" }
+
+          $dll = "upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll"
+          if (-not (Test-Path $dll)) { throw "Expected build output was not produced: $dll" }
+          Get-FileHash $dll -Algorithm SHA256 | Format-List
+
+      - name: Upload x64 build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinkRabbitMQ-prmq_53-Windows-x64-Release
+          path: upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll
+          if-no-files-found: error
+          retention-days: 14
