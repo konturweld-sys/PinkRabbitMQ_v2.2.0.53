@@ -88,6 +88,7 @@ jobs:
           cp "$source_root/src/RabbitMQClientNative.cpp" upstream-prmq_53/src/RabbitMQClientNative.cpp
           cp "$source_root/src/RabbitMQClientNative.h" upstream-prmq_53/src/RabbitMQClientNative.h
           cp "$source_root/test/test_amqp.py" upstream-prmq_53/test/test_amqp.py
+          cp "$source_root/test/test_util.py" upstream-prmq_53/test/test_util.py
 
       - name: Configure Linux integration-test build
         run: cmake -S upstream-prmq_53/linux -B upstream-prmq_53/linux/build -DCMAKE_BUILD_TYPE=Release -DVERSION=2.2.0.53 -DNAME_POSTFIX=
