@@ -72,6 +72,27 @@ def test_publish_confirmed(com):
     assert com.call_proc("BasicPublish", QUEUE, QUEUE, "Legacy after confirmed", 0, False, None)
 
 
+def test_publish_confirmed_with_consumer():
+    com = connect()
+    bind_queue(com, QUEUE)
+    consumer = consume(com, QUEUE)
+    message = "Confirmed publication with active consumer"
+
+    res, ret = com.call_func("BasicPublishConfirmed", QUEUE, QUEUE, message, 0, False, None, True)
+    assert res
+    result = json.loads(ret)
+    assert result["status"] == "confirmed"
+    assert result["routed"] is True
+
+    body = [""]
+    tag = [0]
+    receive_res, received = com.call_func("BasicConsumeMessage", consumer, body, tag, 10000)
+    assert receive_res
+    assert received
+    assert body[0] == message
+    assert com.call_proc("BasicAck", tag[0])
+
+
 def test_publish_confirmed_nack():
     com = connect()
     queue = "confirmed_nack_queue"

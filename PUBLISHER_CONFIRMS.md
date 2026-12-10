@@ -6,7 +6,7 @@
 
 `BasicPublishConfirmed(exchange, routingKey, message, livingTime, persist, arguments, mandatory)`
 
-Старый `BasicPublish` сохранён без изменения поведения. Он продолжает использовать транзакционный канал. Новый метод использует отдельный канал подтверждений, чтобы не смешивать AMQP transactions и publisher confirms.
+Старый `BasicPublish` сохранён без изменения поведения. Он продолжает использовать транзакционный канал. Новый метод использует канал чтения/потребителя, отдельный от транзакционного канала старого BasicPublish. Это позволяет совместно использовать publisher confirms и BasicConsume, не смешивая AMQP transactions и publisher confirms.
 
 ## Параметры
 
