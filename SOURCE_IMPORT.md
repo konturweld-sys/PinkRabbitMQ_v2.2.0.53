@@ -25,11 +25,34 @@ The imported snapshot is stored under `upstream/PinkRabbitMQ-v2.2.0.53/` so that
 - Upstream test sources and test configuration template
 - Upstream MIT and third-party license texts
 
-## Dependency/build limitation
+## Dependency restoration
 
-This is a source-code import, not yet a verified reproducible build. The upstream release also carries large prebuilt dependency libraries and additional vendored platform headers. Those binary libraries and the bulk of the POCO/OpenSSL/Linux platform header trees were not copied in this import.
+The 1C Native Add-in project uses the following Windows x64 dependency payload from the same upstream tag:
 
-In particular, the upstream Windows project references `lib/win_Win32`, `lib/win_x64` and `src/windows/` for POCO headers. Restore the matching dependency payload from the same upstream tag before attempting a clean Windows build. Do not substitute arbitrary versions of POCO, OpenSSL or AMQP-CPP.
+- POCO headers under `src/windows/Poco`
+- OpenSSL 3.3.0 headers under `src/windows/openssl`
+- 18 static/import libraries under `lib/win_x64` (AMQP-CPP, OpenSSL and POCO)
+
+These files are restored on demand by:
+
+```powershell
+./scripts/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1
+```
+
+The script uses sparse Git checkout and refuses to continue unless the checked-out upstream tag resolves to commit `44581f36257ac5d6cc9f23410e92b6ee932252a6`. The large dependency binaries are not duplicated in this repository; they are retrieved from that immutable upstream commit. The restored dependency folders are ignored by Git.
+
+## Windows x64 build verification
+
+A Windows Server 2022 / MSVC v143 / Release x64 build has completed successfully:
+
+- Workflow: https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/runs/48491158431
+- Result: success; dependency restoration, compile, link and artifact upload all passed
+- Compiler errors: 0
+- Compiler warnings: 56 (mostly existing non-copyable exception throws; also integer narrowing and a POCO incomplete-type warning)
+- Built DLL SHA-256: `0CE981CF4C4E3D2421AF75DA90446AC65508785314097F2BC74C118A332508D9`
+- Build artifact: https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/runs/48491158431/artifacts/16375356024
+
+This verifies the unmodified upstream v2.2.0.53 baseline can compile and link for Windows x64 using the pinned dependencies. It does not yet validate runtime behavior against RabbitMQ.
 
 No C++ behavior has been modified in this import. Publisher Confirms, mandatory publishing and Basic.Return handling remain future implementation work and must be added, compiled and tested before the component can be treated as providing confirmed delivery.
 
