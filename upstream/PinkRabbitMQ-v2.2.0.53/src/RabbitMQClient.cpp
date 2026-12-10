@@ -331,13 +331,27 @@ void RabbitMQClient::basicPublishConfirmedImpl(Biterp::CallContext& ctx) {
 			|| state.status == "nack";
 		result["returnCode"] = state.status == "returned" ? json(state.returnCode) : json(nullptr);
 		result["returnText"] = state.returnText;
+		result["connectionLost"] = state.lost;
 		if (!state.error.empty()) result["error"] = state.error;
 		return result.dump();
 	};
 
 	AMQP::Channel* channel = connection->channel();
 	if (!publisherChannel) {
-		publisherChannel.reset(new AMQP::Reliable<>(*channel));
+		try {
+			// Reliable<Tagger> enables confirm-select mode and installs ACK/NACK handlers.
+			publisherChannel.reset(new AMQP::Reliable<>(*channel));
+		}
+		catch (const std::exception& error) {
+			PublishState failedState;
+			failedState.messageId = publishMessageId;
+			failedState.status = "confirm_select_error";
+			failedState.error = error.what();
+			publisherChannelUncertain = true;
+			ctx.setStringResult(u16Converter.from_bytes(makeResult(failedState)));
+			return;
+		}
+
 		channel->recall().onReturned([this](const AMQP::Message& returnedMessage, int16_t code, const std::string& description) {
 			std::lock_guard<std::mutex> stateLock(_publishStateMutex);
 			if (!activePublishState || activePublishState->terminal) return;
@@ -346,48 +360,6 @@ void RabbitMQClient::basicPublishConfirmedImpl(Biterp::CallContext& ctx) {
 			activePublishState->returnCode = code;
 			activePublishState->returnText = description;
 		});
-	}
-
-	if (!publisherConfirmReady) {
-		auto confirmState = std::make_shared<PublishState>();
-		confirmState->messageId = publishMessageId;
-		confirmState->status = "confirm_select_pending";
-
-		auto finishConfirm = [this, confirmState](const std::string& status, const std::string& error) {
-			std::lock_guard<std::mutex> stateLock(_publishStateMutex);
-			if (confirmState->terminal) return;
-			confirmState->status = status;
-			confirmState->error = error;
-			confirmState->terminal = true;
-			if (connection) connection->loopbreak();
-		};
-
-		channel->confirmSelect()
-			.onSuccess([finishConfirm]() {
-				finishConfirm("ready", "");
-			})
-			.onError([finishConfirm](const char* error) {
-				finishConfirm("confirm_select_error", error ? error : "Publisher confirm-select failed");
-			});
-
-		try {
-			connection->loop();
-		}
-		catch (const std::exception& error) {
-			confirmState->status = "timeout";
-			confirmState->error = error.what();
-			confirmState->terminal = true;
-			publisherChannelUncertain = true;
-			ctx.setStringResult(u16Converter.from_bytes(makeResult(*confirmState)));
-			return;
-		}
-
-		if (confirmState->status != "ready") {
-			publisherChannelUncertain = true;
-			ctx.setStringResult(u16Converter.from_bytes(makeResult(*confirmState)));
-			return;
-		}
-		publisherConfirmReady = true;
 	}
 
 	auto state = std::make_shared<PublishState>();
@@ -584,7 +556,6 @@ void RabbitMQClient::resetPublisherState() {
 		publisherChannel.reset(nullptr);
 	}
 
-	publisherConfirmReady = false;
 	publisherChannelUncertain = false;
 }
 

@@ -163,7 +163,6 @@ private:
 	std::map<int, std::string> msgProps;
 	std::unique_ptr<Connection> connection;
 	std::unique_ptr<AMQP::Reliable<>> publisherChannel;
-	bool publisherConfirmReady = false;
 	bool publisherChannelUncertain = false;
 	std::mutex _publishMutex;
 	std::mutex _publishStateMutex;
