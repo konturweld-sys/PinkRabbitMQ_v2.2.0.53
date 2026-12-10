@@ -336,7 +336,8 @@ void RabbitMQClient::basicPublishConfirmedImpl(Biterp::CallContext& ctx) {
 		return result.dump();
 	};
 
-	AMQP::Channel* channel = connection->channel();
+	// Keep publisher confirms on the read channel so legacy BasicPublish can continue using its transaction channel.
+	AMQP::Channel* channel = connection->readChannel();
 	if (!publisherChannel) {
 		try {
 			// Reliable<Tagger> enables confirm-select mode and installs ACK/NACK handlers.
