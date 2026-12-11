@@ -45,18 +45,18 @@ The script uses sparse Git checkout and refuses to continue unless the checked-o
 
 The modified component has been built successfully on Windows Server 2022 with MSVC v143, Release, x64, retaining the upstream component version string `2.2.0.53`.
 
-- Workflow: https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/runs/48494091539
+- Workflow: https://github.com/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/runs/48826444799
 - Result: dependency restoration, compilation, linking and artifact upload all passed
 - Compiler errors: 0
 - Compiler warnings: 57 (predominantly upstream non-copyable exception warnings, plus existing narrowing/incomplete-type warnings)
-- Built DLL SHA-256: `91AE0F919A75B6FE7D773401B45F62A931C97030376D3CDF7E7D15CFB0267F80`
-- Build artifact: https://api.github.com/repos/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/artifacts/16376855537/zip
+- Built DLL SHA-256: `BA5CF3AF07CD7788047EAFB7F52233079481D71F9A108ECE426EB35E9662C69C`
+- Build artifact: https://api.github.com/repos/konturweld-sys/PinkRabbitMQ_v2.2.0.53/actions/artifacts/16545241071/zip
 
 ## RabbitMQ integration verification
 
 The shared C++ publisher path and Native API were built and exercised against RabbitMQ **4.3.2**:
 
-- 31 tests passed; 2 TLS tests skipped because TLS test certificates/configuration were not supplied
+- 32 tests passed; 2 TLS tests skipped because TLS test certificates/configuration were not supplied
 - Publisher ACK for a routed message
 - Publisher NACK using a queue configured with `x-overflow=reject-publish`
 - Basic.Return for mandatory unroutable publication (`312 / NO_ROUTE`)
@@ -72,6 +72,18 @@ The Windows x64 adapter was compiled and linked. Runtime integration tests were 
 The new Native API method `BasicPublishConfirmed` exposes Publisher ACK/NACK, mandatory routing and Basic.Return. Its return contract and retry semantics are documented in [PUBLISHER_CONFIRMS.md](PUBLISHER_CONFIRMS.md).
 
 The original `BasicPublish` method remains available and unchanged. The confirmed path uses the read/consumer channel, separate from the legacy transactional publisher channel.
+
+`BasicPublishConfirmed` is registered under both `BasicPublishConfirmed` and `БазоваяПубликацияСПодтверждением`. The fourth argument is validated as `flags=0`; routing is controlled by the separate `mandatory` argument. `persistent=false` explicitly sets AMQP delivery mode 1.
 ## Integrity/reference
 
 The source snapshot was fetched from the immutable upstream tag `prmq_53`, not from the moving `master` branch. This keeps the imported source aligned with the v2.2.0.53 release used as the baseline.
+
+## Current Gate 1 build (2026-12-11)
+
+- Source commit: `4981c1239ecc4bf0125161161155a0c65987ae39`
+- Windows x64 Release build: successful; MSVC v143.
+- DLL SHA-256: `BA5CF3AF07CD7788047EAFB7F52233079481D71F9A108ECE426EB35E9662C69C`
+- GitHub Actions artifact: `16545241071` (ZIP digest `b10c290b8c90bb9de28b0cf2ea63a58ca690f58c2acf8127ff823252ee376403`).
+- RabbitMQ 4.3.2 integration suite: 32 passed, 2 TLS tests skipped, 0 failed.
+- The Russian alias is compiled and registered in the Native API. The Python test binding used by CI does not support invoking non-ASCII method names, so this alias still requires a direct 1C runtime check.
+- The Windows DLL has been compiled but has not been installed or runtime-tested in the user's 1C environments.
