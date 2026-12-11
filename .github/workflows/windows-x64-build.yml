@@ -45,7 +45,7 @@ jobs:
           name: PinkRabbitMQ-prmq_53-Windows-x64-Release
           path: upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
   integration-tests-linux:
     name: RabbitMQ confirms / mandatory / return tests
