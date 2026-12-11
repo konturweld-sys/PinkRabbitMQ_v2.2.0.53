@@ -266,7 +266,10 @@ void RabbitMQClient::basicPublishConfirmedImpl(Biterp::CallContext& ctx) {
 	std::string exchange = ctx.stringParamUtf8();
 	std::string routingKey = ctx.stringParamUtf8();
 	std::string message = ctx.stringParamUtf8();
-	ctx.skipParam();
+	const int flags = ctx.intParam();
+	if (flags != 0) {
+		throw Biterp::Error("BasicPublishConfirmed supports flags=0 only; use the mandatory parameter to control routing");
+	}
 	bool persistent = ctx.boolParam();
 	std::string propsJson = ctx.stringParamUtf8();
 	bool mandatory = ctx.boolParam();
@@ -296,7 +299,7 @@ void RabbitMQClient::basicPublishConfirmedImpl(Biterp::CallContext& ctx) {
 	if (!msgProps[EXPIRATION].empty()) envelope.setExpiration(msgProps[EXPIRATION]);
 	if (!msgProps[REPLY_TO].empty()) envelope.setReplyTo(msgProps[REPLY_TO]);
 	if (priority != 0) envelope.setPriority(priority);
-	if (persistent) envelope.setDeliveryMode(2);
+	envelope.setDeliveryMode(persistent ? 2 : 1);
 	envelope.setHeaders(headersFromJson(propsJson));
 	envelope.setMessageID(publishMessageId);
 
