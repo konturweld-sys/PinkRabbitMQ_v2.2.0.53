@@ -5,13 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'upstream/PinkRabbitMQ-v2.2.0.53/**'
-      - 'scripts/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1'
+      - 'Исходники/**'
       - '.github/workflows/windows-x64-build.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows-x64:
@@ -20,30 +19,58 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
 
       - name: Restore exact prmq_53 dependencies
         shell: pwsh
-        run: ./scripts/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1
+        run: ./Исходники/Restore-PinkRabbitMQ-prmq_53-Dependencies.ps1
 
       - name: Build PinkRabbitMQ x64 Release
         shell: pwsh
         run: |
-          $project = "upstream/PinkRabbitMQ-v2.2.0.53/windows/WindowsAddin/WindowsAddin.vcxproj"
+          $project = "Исходники/windows/WindowsAddin/WindowsAddin.vcxproj"
           msbuild $project /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:VersionDef=2.2.0.53 '/p:CompName='
           if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE" }
 
-          $dll = "upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll"
+          $dll = "Исходники/package/PinkRabbitMQ64.dll"
           if (-not (Test-Path $dll)) { throw "Expected build output was not produced: $dll" }
-          Get-FileHash $dll -Algorithm SHA256 | Format-List
+          $hash = (Get-FileHash $dll -Algorithm SHA256).Hash
+          Write-Host "DLL SHA256: $hash"
+          $expected = "BA5CF3AF07CD7788047EAFB7F52233079481D71F9A108ECE426EB35E9662C69C"
+          if ($hash -ne $expected) { throw "Build output SHA256 differs from the Gate 1 approved binary. Review and re-approve before packaging." }
 
-      - name: Upload x64 build artifact
+          $stage = Join-Path $env:RUNNER_TEMP "PinkRabbitMQ-package"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $dll (Join-Path $stage "PinkRabbitMQ64.dll")
+          Copy-Item "Исходники/package/MANIFEST.XML" (Join-Path $stage "MANIFEST.XML")
+          $zip = "PinkRabbitMQ_2.2.0.53_Windows_x64.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+          Get-FileHash $zip -Algorithm SHA256 | Format-List
+
+      - name: Commit current verified ZIP to repository root
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "PinkRabbitMQ_2.2.0.53_Windows_x64.zip"
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Add verified Windows x64 distribution ZIP"
+            git push origin HEAD:main
+          } else {
+            Write-Host "The root ZIP is already up to date."
+          }
+
+      - name: Upload Windows x64 distribution
         uses: actions/upload-artifact@v4
         with:
-          name: PinkRabbitMQ-prmq_53-Windows-x64-Release
-          path: upstream/PinkRabbitMQ-v2.2.0.53/package/PinkRabbitMQ64.dll
+          name: PinkRabbitMQ-2.2.0.53-Windows-x64-package
+          path: PinkRabbitMQ_2.2.0.53_Windows_x64.zip
           if-no-files-found: error
           retention-days: 90
 
@@ -82,7 +109,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          source_root="upstream/PinkRabbitMQ-v2.2.0.53"
+          source_root="Исходники"
           cp "$source_root/src/RabbitMQClient.cpp" upstream-prmq_53/src/RabbitMQClient.cpp
           cp "$source_root/src/RabbitMQClient.h" upstream-prmq_53/src/RabbitMQClient.h
           cp "$source_root/src/RabbitMQClientNative.cpp" upstream-prmq_53/src/RabbitMQClientNative.cpp
