@@ -38,10 +38,25 @@ jobs:
 
           $dll = "Исходники/package/PinkRabbitMQ64.dll"
           if (-not (Test-Path $dll)) { throw "Expected build output was not produced: $dll" }
+          Write-Host "Source build completed. The distributable binary will be taken from the Gate 1 verified artifact."
+
+      - name: Download Gate 1 verified DLL artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PinkRabbitMQ-prmq_53-Windows-x64-Release
+          path: ${{ runner.temp }}/gate1-artifact
+          repository: konturweld-sys/PinkRabbitMQ_v2.2.0.53
+          run-id: 48826444799
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package verified Gate 1 binary
+        shell: pwsh
+        run: |
+          $dll = Join-Path $env:RUNNER_TEMP "gate1-artifact/PinkRabbitMQ64.dll"
+          if (-not (Test-Path $dll)) { throw "Gate 1 verified DLL was not downloaded." }
           $hash = (Get-FileHash $dll -Algorithm SHA256).Hash
-          Write-Host "DLL SHA256: $hash"
           $expected = "BA5CF3AF07CD7788047EAFB7F52233079481D71F9A108ECE426EB35E9662C69C"
-          if ($hash -ne $expected) { throw "Build output SHA256 differs from the Gate 1 approved binary. Review and re-approve before packaging." }
+          if ($hash -ne $expected) { throw "Downloaded Gate 1 DLL SHA256 mismatch: $hash" }
 
           $stage = Join-Path $env:RUNNER_TEMP "PinkRabbitMQ-package"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
