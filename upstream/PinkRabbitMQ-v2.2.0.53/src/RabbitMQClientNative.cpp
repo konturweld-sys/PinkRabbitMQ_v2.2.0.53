@@ -48,7 +48,7 @@ Biterp::Names RabbitMQClientNative::methods{{
 	{RabbitMQClientNative::eMethGetRoutingKey, {u"GetRoutingKey"}},
 	{RabbitMQClientNative::eMethGetHeaders, {u"GetHeaders"}},
 	{RabbitMQClientNative::eMethSleepNative, {u"SleepNative"}},
-	{RabbitMQClientNative::eMethBasicPublishConfirmed, {u"BasicPublishConfirmed"}},
+	{RabbitMQClientNative::eMethBasicPublishConfirmed, {u"BasicPublishConfirmed", u"БазоваяПубликацияСПодтверждением"}},
 }};
 
 
