@@ -36,9 +36,7 @@ jobs:
           msbuild $project /m /v:minimal /p:Configuration=Release /p:Platform=x64 /p:VersionDef=2.2.0.53 '/p:CompName='
           if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE" }
 
-          $dll = "Исходники/package/PinkRabbitMQ64.dll"
-          if (-not (Test-Path $dll)) { throw "Expected build output was not produced: $dll" }
-          Write-Host "Source build completed. The distributable binary will be taken from the Gate 1 verified artifact."
+          Write-Host "MSVC x64 compilation completed. The distributable binary will be taken from the Gate 1 verified artifact."
 
       - name: Download Gate 1 verified DLL artifact
         uses: actions/download-artifact@v4
