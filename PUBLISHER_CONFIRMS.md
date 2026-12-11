@@ -4,7 +4,7 @@
 
 Для надёжной публикации добавлен отдельный метод Native API 1С:
 
-`BasicPublishConfirmed(exchange, routingKey, message, livingTime, persist, arguments, mandatory)`
+`BasicPublishConfirmed(exchange, routingKey, message, flags, persist, arguments, mandatory)`
 
 Старый `BasicPublish` сохранён без изменения поведения. Он продолжает использовать транзакционный канал. Новый метод использует канал чтения/потребителя, отдельный от транзакционного канала старого BasicPublish. Это позволяет совместно использовать publisher confirms и BasicConsume, не смешивая AMQP transactions и publisher confirms.
 
@@ -15,12 +15,14 @@
 | `exchange` | Строка | Имя exchange; пустая строка — default exchange |
 | `routingKey` | Строка | Ключ маршрутизации |
 | `message` | Строка | Тело сообщения |
-| `livingTime` | Число | Зарезервированный параметр, как в BasicPublish |
+| `flags` | Число | Для этого метода должен быть `0`. Ненулевые флаги отклоняются; `mandatory` задаётся отдельным седьмым параметром. Флаг `immediate` не поддерживается RabbitMQ. |
 | `persist` | Булево | Сохранять сообщение на диске |
 | `arguments` | Строка | Необязательные заголовки в JSON |
 | `mandatory` | Булево | Требовать маршрутизацию минимум в одну очередь; по умолчанию Истина |
 
 Метод вызывается как функция и возвращает JSON-строку с результатом публикации.
+
+Дополнительное русское имя метода: `БазоваяПубликацияСПодтверждением`. Свойства `MessageId` и `CorrelationId` задаются через свойства объекта компоненты, а не через семь параметров метода. При `persist=false` сообщение явно помечается как неперсистентное (`deliveryMode=1`), при `persist=true` — как персистентное (`deliveryMode=2`).
 
 ## Пример на встроенном языке 1С
 
