@@ -72,6 +72,23 @@ def test_publish_confirmed(com):
     assert com.call_proc("BasicPublish", QUEUE, QUEUE, "Legacy after confirmed", 0, False, None)
 
 
+def test_publish_confirmed_russian_alias(com):
+    res, ret = com.call_func("БазоваяПубликацияСПодтверждением", QUEUE, QUEUE, "Confirmed via Russian alias", 0, False, None, True)
+    assert res
+    result = json.loads(ret)
+    assert result["status"] == "confirmed"
+    assert result["publisherConfirmed"] is True
+    assert result["routed"] is True
+
+
+def test_publish_confirmed_rejects_unsupported_flags(com):
+    try:
+        com.call_func("BasicPublishConfirmed", QUEUE, QUEUE, "Invalid flags", 12345, False, None, True)
+        raise AssertionError("Non-zero flags must be rejected")
+    except RuntimeError as error:
+        assert "flags=0 only" in str(error)
+
+
 def test_publish_confirmed_with_consumer():
     com = connect()
     bind_queue(com, QUEUE)
